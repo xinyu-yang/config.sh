@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cross-server Experiment"
+  short_description: "Stage and collect reproducible multi-server runs"
+  default_prompt: "Use $cross-server-experiment to stage, run, and collect this experiment across servers."

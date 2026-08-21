@@ -10,4 +10,5 @@ vim
 tmux
 lf
 proxy*
+AI agent instructions and skills
 ```
