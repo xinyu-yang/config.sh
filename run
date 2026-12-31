@@ -157,9 +157,9 @@ prepare_privileges() {
 }
 
 install_packages() {
-	local package node_version
+	local package
 	local packages=(
-		ca-certificates curl fish git lf nodejs python3-pynvim ripgrep tmux
+		ca-certificates curl fish git libatomic1 python3-pynvim ripgrep tmux
 		universal-ctags
 	)
 
@@ -189,11 +189,57 @@ install_packages() {
 		fi
 		[[ -x /snap/bin/nvim ]] || die "Snap installed, but /snap/bin/nvim is unavailable."
 	fi
+}
 
-	node_version=$(node --version)
+install_node() {
+	local arch node_version tmpdir
+
+	case "$(uname -m)" in
+		x86_64) arch=x64 ;;
+		aarch64|arm64) arch=arm64 ;;
+		*) die "Unsupported architecture for Node.js: $(uname -m)" ;;
+	esac
+
+	print_info "Installing Node.js from nodejs.org ..."
+	node_version=$(curl -fsSL https://nodejs.org/dist/index.json | \
+		python3 -c 'import json,sys; print(next(v["version"] for v in json.load(sys.stdin) if v["lts"]))')
+	tmpdir=$(mktemp -d)
+	curl -fsSL "https://nodejs.org/dist/${node_version}/node-${node_version}-linux-${arch}.tar.gz" \
+		-o "$tmpdir/node.tar.gz"
+	tar -xzf "$tmpdir/node.tar.gz" -C "$tmpdir"
+	rm -rf -- "$HOME/.local/node"
+	mv -- "$tmpdir/node-${node_version}-linux-${arch}" "$HOME/.local/node"
+	mkdir -p -- "$HOME/.local/bin"
+	for bin in node npm npx corepack; do
+		ln -sfn -- "$HOME/.local/node/bin/$bin" "$HOME/.local/bin/$bin"
+	done
+	rm -rf -- "$tmpdir"
+
+	node_version=$("$HOME/.local/bin/node" --version)
 	node_version=${node_version#v}
 	dpkg --compare-versions "$node_version" ge 16 || \
-		die "The APT Node.js version ($node_version) is too old; version 16 or newer is required."
+		die "The Node.js version ($node_version) is too old; version 16 or newer is required."
+	print_info "Installed Node.js $node_version to $HOME/.local/node"
+}
+
+install_lf() {
+	local arch url tmpdir
+	case "$(uname -m)" in
+		x86_64) arch=amd64 ;;
+		aarch64|arm64) arch=arm64 ;;
+		*) die "Unsupported architecture for lf: $(uname -m)" ;;
+	esac
+
+	print_info "Installing lf from GitHub Releases ..."
+	url=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/gokcehan/lf/releases/latest)
+	tmpdir=$(mktemp -d)
+	curl -fsSL "https://github.com/gokcehan/lf/releases/download/${url##*/}/lf-linux-${arch}.tar.gz" \
+		-o "$tmpdir/lf.tar.gz"
+	tar -xzf "$tmpdir/lf.tar.gz" -C "$tmpdir"
+	mkdir -p -- "$HOME/.local/bin"
+	install -m 0755 "$tmpdir/lf" "$HOME/.local/bin/lf"
+	rm -rf -- "$tmpdir"
+	print_info "Installed lf to $HOME/.local/bin/lf"
 }
 
 configure_shells() {
@@ -255,6 +301,8 @@ main() {
 	detect_os
 	prepare_privileges
 	install_packages
+	install_lf
+	install_node
 	ensure_config_link
 	configure_shells
 	configure_tools
